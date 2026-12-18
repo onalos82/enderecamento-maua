@@ -1,0 +1,244 @@
+/* app.js — guarda cada registro no coletor ANTES de dizer "guardado" e envia depois (D-955). */
+(function () {
+  'use strict';
+  var VERSAO = '1.0.0', LOTE = 100, PRAZO = 30000;
+  var $ = function (id) { return document.getElementById(id); };
+  var db, dados = null, cfg = {}, regs = [], enviando = false, falha = '', mostrar = 30;
+  var at = {prod: null, end: null, novo: false}, relogio = null;
+
+  /* ---- memória do coletor (IndexedDB) ---- */
+  function abrir() {
+    return new Promise(function (ok, nao) {
+      var r = indexedDB.open('maua', 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore('cfg'); r.result.createObjectStore('regs', {keyPath: 'id'}); };
+      r.onsuccess = function () { ok(r.result); }; r.onerror = function () { nao(r.error); };
+    });
+  }
+  function gravar(loja, valores, chave) {
+    return new Promise(function (ok, nao) {
+      var t;
+      try {
+        t = db.transaction(loja, 'readwrite', {durability: 'strict'});
+        valores.forEach(function (v) { if (chave) t.objectStore(loja).put(v, chave); else t.objectStore(loja).put(v); });
+      } catch (ex) { nao(ex); return; }
+      t.oncomplete = function () { ok(); };
+      t.onerror = t.onabort = function () { nao(t.error || new Error('gravação interrompida')); };
+    });
+  }
+  function ler(loja, chave) {
+    return new Promise(function (ok, nao) {
+      var o = db.transaction(loja).objectStore(loja), r = chave ? o.get(chave) : o.getAll();
+      r.onsuccess = function () { ok(r.result); }; r.onerror = function () { nao(r.error); };
+    });
+  }
+  function guardarCfg() { return gravar('cfg', [cfg], 'cfg'); }
+  function novoId() {
+    var a = new Uint8Array(16); crypto.getRandomValues(a);
+    return Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+  }
+
+  /* ---- servidor ---- */
+  function chamar(corpo) {
+    var c = new AbortController(), t = setTimeout(function () { c.abort(); }, PRAZO);
+    corpo.codigo = corpo.codigo || cfg.codigo;
+    return fetch(SERVIDOR, {method: 'POST', body: JSON.stringify(corpo), signal: c.signal})   // texto puro: sem pergunta prévia do navegador
+      .then(function (r) { if (!r.ok) throw new Error('resposta ' + r.status); return r.json(); })
+      .then(function (j) { clearTimeout(t); return j; }, function (e) { clearTimeout(t); throw e; });
+  }
+  function pendentes() { return regs.filter(function (r) { return r.estado === 'espera'; }); }
+  function enviar(aMao) {
+    var p = pendentes().slice(0, LOTE);
+    if (enviando || !cfg.codigo) return Promise.resolve();
+    if (!p.length) { if (aMao) avisar('ok', 'Nada esperando: está tudo na planilha.'); return Promise.resolve(); }
+    enviando = true; rede();
+    return chamar({acao: 'enviar', registros: p.map(function (r) { var c = Object.assign({}, r); delete c.estado; delete c.motivo; return c; })}).then(function (j) {
+      if (!j.ok) throw new Error(j.erro || 'a planilha recusou');
+      var ok = {}, nao = {}, mudou = [];
+      (j.aceitos || []).forEach(function (i) { ok[i] = 1; }); (j.recusados || []).forEach(function (x) { nao[x.id] = x.motivo; });
+      p.forEach(function (r) {
+        if (ok[r.id]) { r.estado = 'enviado'; mudou.push(r); } else if (nao[r.id]) { r.estado = 'recusado'; r.motivo = nao[r.id]; mudou.push(r); }
+      });
+      falha = ''; cfg.ultimo = agora();
+      return gravar('regs', mudou).then(guardarCfg).then(function () { return mudou.length; });
+    }).then(function (n) {
+      enviando = false; pintar();
+      if (n && pendentes().length) return enviar(aMao);
+      if (aMao) avisar('ok', 'Enviado.');
+    }, function (e) {
+      enviando = false; falha = navigator.onLine === false || e.name === 'AbortError' || e instanceof TypeError ? 'sem internet' : e.message;
+      pintar(); if (aMao) avisar('erro', 'Não enviou (' + falha + '). Os registros continuam guardados neste coletor.');
+    });
+  }
+  function baixar(codigo) {
+    return chamar({acao: 'dados', codigo: codigo}).then(function (j) {
+      if (!j.ok) throw new Error(j.erro);
+      return gravar('cfg', [j], 'dados').then(function () { usar(j); });
+    });
+  }
+  function usar(j) {
+    dados = {emissao: j.emissao, itens: {}, ativos: {}, inativos: {}};
+    j.itens.forEach(function (i) { dados.itens[i[0]] = i; });
+    j.ativos.forEach(function (e) { dados.ativos[e] = 1; }); j.inativos.forEach(function (e) { dados.inativos[e] = 1; });
+  }
+
+  /* ---- tela ---- */
+  function agora() {
+    var d = new Date(), z = function (n) { return ('0' + n).slice(-2); };
+    return z(d.getDate()) + '/' + z(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds());
+  }
+  function avisar(tipo, txt) { var m = $('msg'); m.className = 'msg ' + tipo; m.textContent = txt; m.hidden = !txt; if (tipo === 'erro' && navigator.vibrate) navigator.vibrate([150, 80, 150]); }
+  function girar(txt) { $('gira').hidden = !txt; $('g-txt').textContent = txt || ''; }
+  function rede() {
+    var n = pendentes().length, e = $('rede'), rec = regs.filter(function (r) { return r.estado === 'recusado'; }).length;
+    if (rec) { e.className = 'erro'; e.textContent = rec + ' registro(s) recusado(s): veja em Registros'; }
+    else if (enviando) { e.className = ''; e.textContent = 'Enviando ' + n + '...'; }
+    else if (n) { e.className = 'espera'; e.textContent = n + ' guardado(s) no coletor, esperando envio' + (falha ? ' · ' + falha : ''); }
+    else { e.className = 'ok'; e.textContent = regs.length ? 'Tudo enviado à planilha' : 'Pronto para guardar'; }
+  }
+  function tela(nome) {
+    ['codigo', 'quem', 'guardar', 'registros', 'envio'].forEach(function (t) { $('t-' + t).hidden = t !== nome; });
+    $('abas').hidden = nome === 'codigo' || nome === 'quem';
+    Array.prototype.forEach.call(document.querySelectorAll('nav button'), function (b) { b.classList.toggle('ativa', b.dataset.aba === nome); });
+    if (nome === 'quem') nomes();
+    pintar();
+    if (nome === 'guardar') passo();
+  }
+  function nomes() {
+    var d = $('nomes'); d.textContent = ''; $('quem').value = '';
+    (cfg.nomes || []).forEach(function (n) { var b = document.createElement('button'); b.className = 'b'; b.textContent = n; b.onclick = function () { entrarComo(n); }; d.appendChild(b); });
+  }
+  function entrarComo(n) {
+    n = n.trim().replace(/\s+/g, ' ').toUpperCase();
+    if (n.length < 2) { avisar('erro', 'Escreva o seu nome.'); return; }
+    cfg.quem = n; cfg.nomes = [n].concat((cfg.nomes || []).filter(function (x) { return x !== n; })).slice(0, 8);
+    guardarCfg().then(function () { avisar('', ''); tela('guardar'); }, erroGravar);
+  }
+  function passo() {
+    var i = at.prod && dados.itens[at.prod];
+    $('q-atual').textContent = cfg.quem;
+    $('cx-prod').hidden = !i; $('cx-novo').hidden = !at.novo; $('cx-end').hidden = !at.end;
+    if (i) { $('p-nome').textContent = i[1]; $('p-lote').textContent = i[2]; $('p-val').textContent = i[3]; }
+    $('e-cod').textContent = at.end || '';
+    var falta = !at.prod || !at.end;
+    $('ler').hidden = !falta; $('fim').hidden = falta; $('limpar').hidden = !at.prod && !at.end;
+    $('pede').textContent = at.prod ? 'Agora leia o endereço' : at.end ? 'Agora leia o produto no mapa' : 'Leia o produto no mapa ou o endereço';
+    if (!falta) { $('r-qtd').textContent = 'Quantidade' + (i ? ' em ' + i[4] : ''); conta(); }
+    focar();
+  }
+  function focar() {
+    if ($('t-guardar').hidden) return;
+    if ($('ler').hidden) $('qtd').focus(); else $('bipe').focus();
+  }
+  function conta() {
+    var q = Regra.quantidade($('qtd').value), i = at.prod && dados.itens[at.prod], t = '';
+    if (q && i && i[5] > 1) {
+      var c = Math.floor(q / i[5]), s = q % i[5];
+      t = Regra.milhar(q) + ' ' + i[4] + ' = ' + Regra.milhar(c) + ' ' + i[6] + ' de ' + Regra.milhar(i[5]) + (s ? ' + ' + Regra.milhar(s) + ' ' + i[4] : '');
+    } else if (q) t = Regra.milhar(q);
+    $('conta').textContent = t;
+    var lote = i ? i[2] : $('n-lote').value.trim().toUpperCase();
+    $('salvar').textContent = lote ? 'Lote ' + lote + ' confere · Guardar' : 'Guardar';
+    $('salvar').disabled = !q;
+  }
+  function lido(txt) {
+    var r = Regra.classificar(txt); $('bipe').value = ''; $('bipe').setAttribute('inputmode', 'none'); avisar('', '');
+    if (r.tipo === 'produto') { at.prod = r.valor; at.novo = !dados.itens[r.valor]; }
+    else if (r.tipo === 'endereco') {
+      if (dados.inativos[r.valor]) avisar('erro', r.valor + ' está inativo. Use outro endereço.');
+      else if (/^ZZ/.test(r.valor)) avisar('erro', 'Este é o código do ZZ. Leia a etiqueta da posição.');
+      else if (!dados.ativos[r.valor]) avisar('erro', r.valor + ' não existe em Mauá. Pode ser uma etiqueta antiga.');
+      else at.end = r.valor;
+    } else if (r.valor) avisar('erro', 'Código não reconhecido: ' + r.valor.slice(0, 40) + '. Leia o código da linha do produto ou a etiqueta do endereço.');
+    passo();
+  }
+  function limpar() { at = {prod: null, end: null, novo: false}; $('qtd').value = $('n-prod').value = $('n-lote').value = ''; passo(); }
+  function erroGravar(e) { girar(''); avisar('erro', 'NÃO GUARDOU: o coletor recusou a gravação (' + (e && e.message || e) + '). Anote no papel e avise o responsável.'); }
+  function salvar() {
+    var q = Regra.quantidade($('qtd').value), i = dados.itens[at.prod];
+    if (!q) { avisar('erro', 'Informe a quantidade.'); return; }
+    var lote = i ? i[2] : $('n-lote').value.trim().toUpperCase(), prod = i ? i[1] : $('n-prod').value.trim().toUpperCase();
+    if (!lote || !prod) { avisar('erro', 'Escreva o produto e o lote que estão na caixa.'); return; }
+    $('salvar').disabled = true;                          // toque duplo não guarda duas vezes
+    var r = {id: novoId(), tipo: 'GUARDAR', quem: cfg.quem, coletor: cfg.coletor, codigo: at.prod, produto: prod, lote: lote, validade: i ? i[3] : '',
+      endereco: at.end, quantidade: q, unidade: i ? i[4] : '', hora: agora(), ordem: Date.now(), estado: 'espera'};
+    gravar('regs', [r]).then(function () {
+      regs.push(r); limpar(); avisar('ok', 'Guardado: ' + Regra.milhar(q) + ' ' + r.unidade + ' do lote ' + lote + ' em ' + r.endereco + '.'); pintar(); enviar();
+    }, function (e) { $('salvar').disabled = false; erroGravar(e); });
+  }
+  function jaEstornado(id) { return regs.some(function (r) { return r.estorna_id === id && r.estado !== 'recusado'; }); }
+  function estornar(o) {
+    if (jaEstornado(o.id) || !confirm('Estornar ' + Regra.milhar(o.quantidade) + ' ' + o.unidade + ' do lote ' + o.lote + ' em ' + o.endereco + '?')) return;
+    var r = Object.assign({}, o, {id: novoId(), tipo: 'ESTORNO', estorna_id: o.id, quem: cfg.quem, hora: agora(), ordem: Date.now(), estado: 'espera'});
+    gravar('regs', [r]).then(function () { regs.push(r); avisar('ok', 'Estornado.'); pintar(); enviar(); }, erroGravar);
+  }
+  function pintar() {
+    rede(); $('n-pend').textContent = pendentes().length; $('ult').textContent = cfg.ultimo ? 'Último envio: ' + cfg.ultimo : 'Nada enviado ainda';
+    $('info').textContent = dados ? 'Mapa do ZZ de ' + dados.emissao + ' · coletor ' + cfg.coletor : '';
+    if ($('t-registros').hidden) return;
+    var l = $('lista'), ord = regs.slice().sort(function (a, b) { return b.ordem - a.ordem; }); l.textContent = '';
+    if (!ord.length) l.innerHTML = '<p class="fraco">Nenhum registro neste coletor. Leia um produto na aba Guardar.</p>';
+    ord.slice(0, mostrar).forEach(function (r) {
+      var d = document.createElement('div'), est = jaEstornado(r.id); d.className = 'reg';
+      var a = document.createElement('div'); a.className = 'num' + (est ? ' riscado' : ''); a.style.fontSize = '18px';
+      a.textContent = (r.tipo === 'ESTORNO' ? 'ESTORNO ' : '') + r.endereco + ' · ' + Regra.milhar(r.quantidade) + ' ' + r.unidade; d.appendChild(a);
+      var b = document.createElement('div'); b.className = 'fraco';
+      b.textContent = r.produto + ' · lote ' + r.lote + ' · ' + r.quem + ' · ' + r.hora + ' · ' +
+        (r.estado === 'enviado' ? 'na planilha' : r.estado === 'recusado' ? 'RECUSADO: ' + r.motivo : 'esperando envio');
+      d.appendChild(b);
+      if (r.tipo === 'GUARDAR' && !est && r.estado !== 'recusado') {
+        var x = document.createElement('button'); x.className = 'b'; x.textContent = 'Estornar'; x.onclick = function () { x.disabled = true; estornar(r); x.disabled = false; }; d.appendChild(x);
+      }
+      l.appendChild(d);
+    });
+    $('mais').hidden = ord.length <= mostrar;
+  }
+  function copia() {
+    var c = ['id', 'tipo', 'estorna_id', 'quem', 'coletor', 'codigo', 'produto', 'lote', 'validade', 'endereco', 'quantidade', 'unidade', 'hora', 'estado'];
+    var t = '\ufeff' + [c.join(';')].concat(regs.map(function (r) { return c.map(function (k) { return '"' + String(r[k] === undefined ? '' : r[k]).replace(/"/g, '""') + '"'; }).join(';'); })).join('\r\n');
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], {type: 'text/csv'}));
+    a.download = 'maua_' + cfg.coletor + '_' + agora().replace(/\D/g, '') + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+  }
+
+  /* ---- ligações ---- */
+  $('entrar').onclick = function () {
+    var c = $('codigo').value.trim().toUpperCase(); if (!c) return;
+    avisar('', ''); girar('Preparando o coletor...');
+    baixar(c).then(function () { cfg.codigo = c; cfg.coletor = cfg.coletor || 'C' + novoId().slice(0, 4).toUpperCase(); return guardarCfg(); })
+      .then(function () { girar(''); tela(cfg.quem ? 'guardar' : 'quem'); }, function (e) {
+        girar(''); avisar('erro', e instanceof TypeError || e.name === 'AbortError' ? 'Sem internet. A primeira vez precisa dela.' : 'Não preparou: ' + e.message);
+      });
+  };
+  $('comecar').onclick = function () { entrarComo($('quem').value); };
+  $('trocar').onclick = function (e) { e.preventDefault(); tela('quem'); };
+  $('bipe').addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); clearTimeout(relogio); lido(this.value); } });
+  $('bipe').addEventListener('input', function () {
+    var v = this.value; clearTimeout(relogio);
+    // 12 números podem ser o começo dos 18 do produto: só vale depois de o leitor parar
+    if (Regra.completo(v)) relogio = setTimeout(function () { lido($('bipe').value); }, 350);
+  });
+  $('digitar').onclick = function () { $('bipe').setAttribute('inputmode', 'text'); $('bipe').blur(); $('bipe').focus(); };
+  $('qtd').addEventListener('input', conta); $('n-lote').addEventListener('input', conta);
+  $('qtd').addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    if (Regra.classificar(this.value).tipo !== 'nada') { this.value = ''; conta(); avisar('erro', 'Isso é um código, não a quantidade. Digite a quantidade.'); }
+  });
+  $('salvar').onclick = salvar; $('limpar').onclick = function () { avisar('', ''); limpar(); };
+  $('enviar').onclick = function () { enviar(true); }; $('copia').onclick = copia; $('mais').onclick = function () { mostrar += 30; pintar(); };
+  Array.prototype.forEach.call(document.querySelectorAll('nav button'), function (b) { b.onclick = function () { avisar('', ''); tela(b.dataset.aba); }; });
+  window.addEventListener('online', function () { enviar(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { focar(); enviar(); } });
+  setInterval(function () { enviar(); }, 60000);
+
+  $('ver').textContent = 'Endereçamento Mauá ' + VERSAO;
+  girar('Abrindo...');
+  abrir().then(function (d) { db = d; return Promise.all([ler('cfg', 'cfg'), ler('cfg', 'dados'), ler('regs')]); }).then(function (v) {
+    cfg = v[0] || {}; regs = v[2] || []; if (v[1]) usar(v[1]);
+    girar(''); tela(!cfg.codigo || !dados ? 'codigo' : cfg.quem ? 'guardar' : 'quem');
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+    if (cfg.codigo) { enviar(); baixar(cfg.codigo).then(pintar, function () { /* sem internet: vale a lista que já está no coletor */ }); }
+  }).catch(function (e) { girar(''); avisar('erro', 'Este navegador não consegue guardar registros (' + (e && e.message || e) + '). Use o Chrome, fora da janela anônima.'); });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(function () { return navigator.serviceWorker.ready; })
+    .then(function () { $('ver').textContent = 'Endereçamento Mauá ' + VERSAO + ' · abre sem internet'; }, function () { avisar('aviso', 'Esta página ainda não abre sem internet neste aparelho.'); });
+  else avisar('aviso', 'Este navegador não abre a página sem internet. Use o Chrome.');
+})();

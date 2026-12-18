@@ -1,10 +1,10 @@
 /* app.js — guarda cada registro no coletor ANTES de dizer "guardado" e envia depois (D-955). */
 (function () {
   'use strict';
-  var VERSAO = '1.3.0', LOTE = 100, PRAZO = 30000;
+  var VERSAO = '1.4.0', LOTE = 100, PRAZO = 30000;
   var $ = function (id) { return document.getElementById(id); };
   var db, dados = null, cfg = {}, regs = [], enviando = false, falha = '', mostrar = 30;
-  var at = {prod: null, end: null, novo: false}, relogio = null, campo = null, aMaoLivre = false, antes = {t: 0, n: 0};
+  var at = {prod: null, end: null, novo: false}, relogio = null, campo = null, aMaoLivre = false, trava = 0;
   var st = {end: null, item: null}, filtro = {busca: '', rua: '', lado: ''};
 
   /* ---- memória do coletor (IndexedDB) ---- */
@@ -191,10 +191,10 @@
       var b = document.createElement('button'); b.className = 'b esc'; b.textContent = i[1] + ' · lote ' + i[2] + ' · ' + i[3]; b.onclick = function () { lido(i[0]); }; d.appendChild(b);
     });
   }
-  function apagarBipe() { clearTimeout(relogio); $('bipe').value = ''; $('achados').textContent = ''; aMaoLivre = false; antes = {t: 0, n: 0}; avisar('', ''); $('bipe').focus(); }
+  function apagarBipe() { clearTimeout(relogio); $('bipe').value = ''; $('achados').textContent = ''; aMaoLivre = false; avisar('', ''); $('bipe').focus(); }
 
   function lido(txt) {
-    var r = Regra.classificar(txt); $('bipe').value = ''; aMaoLivre = false; antes = {t: 0, n: 0}; avisar('', '');
+    var r = Regra.classificar(txt); $('bipe').value = ''; aMaoLivre = false; avisar('', '');
     if (r.tipo === 'produto') { at.prod = r.valor; at.novo = !dados.itens[r.valor]; }
     else if (r.tipo === 'endereco') {
       var e = erroEndereco(r.valor);
@@ -236,7 +236,7 @@
     $('s-salvar').disabled = !q;
   }
   function sLido(txt) {
-    var r = Regra.classificar(txt), e; $('sbipe').value = ''; aMaoLivre = false; antes = {t: 0, n: 0}; avisar('', '');
+    var r = Regra.classificar(txt), e; $('sbipe').value = ''; aMaoLivre = false; avisar('', '');
     if (r.tipo === 'endereco') { e = erroEndereco(r.valor); if (e) avisar('erro', e); else st = {end: r.valor, item: null}; }
     else if (r.tipo === 'produto' && !st.end) avisar('erro', 'Leia primeiro o endereço de onde sai.');
     else if (r.tipo === 'produto') {
@@ -364,37 +364,66 @@
   };
   $('comecar').onclick = function () { entrarComo($('quem').value); };
   $('trocar').onclick = function (e) { e.preventDefault(); tela('quem'); };
+  /* ---- leitor: só vale código inteiro. O leitor pode parar no meio, mandar o Enter cedo ou repetir; nada disso vira erro ---- */
+  function achado(v) { return Regra.achar(v, dados.itens, Object.assign({}, dados.ativos, dados.inativos)); }
   function ligarLeitor(id, ler, aMao) {
-  $(id).addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); clearTimeout(relogio); if (aMaoLivre) aMao(this.value); else ler(this.value); } });
-  $(id).addEventListener('input', function () {
-    var v = this.value, t = Date.now(); clearTimeout(relogio);
-    if (!v) aMaoLivre = false;
-    else if (antes.n > 0 && v.length - antes.n <= 1 && t - antes.t > 200) aMaoLivre = true;      // o leitor não para entre as letras; a pessoa para
-    antes = {t: t, n: v.length};
-    if (!v || aMaoLivre) return;
-    // 12 números podem ser o começo dos 18 do produto: só vale depois de o leitor parar. Leitura pela metade sai sozinha.
-    relogio = setTimeout(function () { ler($(id).value); }, Regra.completo(v) ? 350 : 1500);
-  });
+    var c = $(id), aceitar = function (v) { clearTimeout(relogio); trava = Date.now() + 700; ler(v); };
+    function desistir() { c.value = ''; avisar('aviso', 'A leitura veio pela metade. Leia de novo, ou toque em Teclado para digitar.'); }
+    c.addEventListener('input', function () {
+      var cod = achado(c.value); clearTimeout(relogio);
+      if (!c.value) { aMaoLivre = false; return; }
+      if (cod) { relogio = setTimeout(function () { aceitar(achado(c.value) || cod); }, 80); return; }      // espera o Enter do próprio leitor
+      if (aMaoLivre) return;
+      // código inteiro que não está no mapa: espera mais, para não confundir com um pedaço
+      if (Regra.classificar(c.value).tipo !== 'nada') relogio = setTimeout(function () { aceitar(c.value); }, 700);
+      else relogio = setTimeout(desistir, 2500);
+    });
+    c.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' && e.key !== 'Tab') return;
+      e.preventDefault();
+      var cod = achado(c.value);
+      if (cod) aceitar(cod);
+      else if (aMaoLivre) { clearTimeout(relogio); aMao(c.value); }
+      else if (Regra.classificar(c.value).tipo !== 'nada') aceitar(c.value);
+      // senão o Enter chegou antes do resto do código: continua esperando
+    });
+  }
+  /** Quantidade: o fim de uma leitura, ou uma leitura repetida, não pode virar número. */
+  function semResto(id, feito) {
+    var c = $(id), bom = '';
+    c.addEventListener('focus', function () { bom = c.value; });
+    c.addEventListener('input', function () {
+      if (Date.now() < trava) { trava = Date.now() + 400; c.value = bom = ''; }
+      else if (achado(c.value)) { c.value = ''; avisar('aviso', 'Uma leitura caiu na quantidade e foi apagada. Digite a quantidade.'); }
+      feito();
+    });
+    c.addEventListener('keydown', function (e) { if (e.key === 'Enter' && Date.now() < trava) { e.preventDefault(); e.stopImmediatePropagation(); } });
+  }
+  /** Busca: espera a leitura acabar antes de refazer a lista; leitura nova substitui a anterior. */
+  function ligarBusca(id, feito) {
+    var c = $(id), r = null;
+    function ver() { clearTimeout(r); var cod = achado(c.value), x = cod && Regra.classificar(cod); if (x) { c.value = x.valor; c.select(); } feito(); }
+    c.addEventListener('input', function () { clearTimeout(r); r = setTimeout(ver, 250); });
+    c.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); ver(); } });
   }
   ligarLeitor('bipe', lido, digitado); ligarLeitor('sbipe', sLido, sDigitado);
   $('s-teclado').onclick = function () { if (campo === 'sbipe') fecharTeclado(); else { clearTimeout(relogio); aMaoLivre = true; abrirTeclado('sbipe'); } };
-  $('s-apagar').onclick = function () { clearTimeout(relogio); $('sbipe').value = ''; aMaoLivre = false; antes = {t: 0, n: 0}; avisar('', ''); $('sbipe').focus(); };
+  $('s-apagar').onclick = function () { clearTimeout(relogio); $('sbipe').value = ''; aMaoLivre = false; avisar('', ''); $('sbipe').focus(); };
   $('sq-teclado').onclick = function () { if (campo === 'sqtd') fecharTeclado(); else abrirTeclado('sqtd'); };
   $('sq-apagar').onclick = function () { $('sqtd').value = ''; sConta(); };
-  $('sqtd').addEventListener('click', function () { if (campo !== 'sqtd') abrirTeclado('sqtd'); }); $('sqtd').addEventListener('input', sConta);
+  $('sqtd').addEventListener('click', function () { if (campo !== 'sqtd') abrirTeclado('sqtd'); }); semResto('sqtd', sConta);
   $('s-tudo').onclick = function () { $('sqtd').value = st.item.q; fecharTeclado(); sConta(); };
   $('s-salvar').onclick = sSalvar; $('s-limpar').onclick = function () { avisar('', ''); sLimpar(); };
   $('b-teclado').onclick = function () { if (campo === 'busca') fecharTeclado(); else abrirTeclado('busca'); };
   $('l-teclado').onclick = function () { if (campo === 'lbusca') fecharTeclado(); else abrirTeclado('lbusca'); };
-  $('l-apagar').onclick = function () { $('lbusca').value = ''; saldo(); $('lbusca').focus(); }; $('lbusca').addEventListener('input', saldo);
-  $('lbusca').addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); this.select(); } });   // a próxima leitura substitui esta
-  $('b-apagar').onclick = function () { $('busca').value = ''; buscar(); }; $('busca').addEventListener('input', buscar);
+  $('l-apagar').onclick = function () { $('lbusca').value = ''; saldo(); $('lbusca').focus(); }; ligarBusca('lbusca', saldo);
+  $('b-apagar').onclick = function () { $('busca').value = ''; buscar(); }; ligarBusca('busca', buscar);
   $('digitar').onclick = function () { if (campo === 'bipe') fecharTeclado(); else { clearTimeout(relogio); aMaoLivre = true; abrirTeclado('bipe'); } };
   $('apagar').onclick = apagarBipe;
   $('q-teclado').onclick = function () { if (campo === 'qtd') fecharTeclado(); else abrirTeclado('qtd'); };
   $('q-apagar').onclick = function () { $('qtd').value = ''; conta(); $('qtd').focus(); };
   $('qtd').addEventListener('click', function () { if (campo !== 'qtd') abrirTeclado('qtd'); });
-  $('qtd').addEventListener('input', conta); $('n-lote').addEventListener('input', conta);
+  semResto('qtd', conta); $('n-lote').addEventListener('input', conta);
   $('qtd').addEventListener('keydown', function (e) {
     if (e.key !== 'Enter') return;
     e.preventDefault();

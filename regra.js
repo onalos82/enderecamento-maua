@@ -19,8 +19,16 @@
     if (m) return {tipo: 'endereco', valor: m[1]};
     return {tipo: 'nada', valor: s};
   }
-  /** Leitura completa sem Enter: o coletor pode não mandar o Enter no fim. */
-  function completo(lido) { return /^\D{0,3}(\d{18})$/.test(lido) || (/^\D{0,3}(\d{12})$/.test(lido)); }
+  /** Acha um código inteiro e conhecido no que chegou, mesmo com resto de outra leitura em volta. O último vale. */
+  function achar(txt, itens, ends) {
+    var s = String(txt || '').replace(/\D/g, ''), k, e;
+    for (k = s.length - 12; k >= 0; k--) {
+      if (itens[s.substr(k, 18)]) return s.substr(k, 18);
+      e = endereco(s.substr(k, 12));
+      if (e && (ends[e] || e === 'ZZ99Z99')) return s.substr(k, 12);
+    }
+    return '';
+  }
   function igual(s) { return String(s || '').toUpperCase().replace(/O/g, '0').replace(/[^0-9A-Z]/g, ''); }
   /** Produto digitado: o mapa não mostra os números do código, então vale o lote (inteiro manda) ou parte do nome. O = zero. */
   function procurar(txt, itens) {
@@ -77,6 +85,6 @@
     return n > 0 && n <= 999999999 ? n : null;
   }
   function milhar(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
-  var api = {endereco: endereco, classificar: classificar, completo: completo, procurar: procurar, passa: passa, efeito: efeito, saldos: saldos, porProduto: porProduto, quantidade: quantidade, milhar: milhar};
+  var api = {endereco: endereco, classificar: classificar, achar: achar, procurar: procurar, passa: passa, efeito: efeito, saldos: saldos, porProduto: porProduto, quantidade: quantidade, milhar: milhar};
   if (typeof module !== 'undefined') module.exports = api; else raiz.Regra = api;
 })(this);

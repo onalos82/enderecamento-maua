@@ -1,7 +1,7 @@
 /* app.js — guarda cada registro no coletor ANTES de dizer "guardado" e envia depois (D-955). */
 (function () {
   'use strict';
-  var VERSAO = '1.2.0', LOTE = 100, PRAZO = 30000;
+  var VERSAO = '1.3.0', LOTE = 100, PRAZO = 30000;
   var $ = function (id) { return document.getElementById(id); };
   var db, dados = null, cfg = {}, regs = [], enviando = false, falha = '', mostrar = 30;
   var at = {prod: null, end: null, novo: false}, relogio = null, campo = null, aMaoLivre = false, antes = {t: 0, n: 0};
@@ -103,13 +103,14 @@
   }
   function tela(nome) {
     fecharTeclado();
-    ['codigo', 'quem', 'guardar', 'saida', 'registros', 'envio'].forEach(function (t) { $('t-' + t).hidden = t !== nome; });
+    ['codigo', 'quem', 'guardar', 'saida', 'saldo', 'registros', 'envio'].forEach(function (t) { $('t-' + t).hidden = t !== nome; });
     $('abas').hidden = nome === 'codigo' || nome === 'quem';
     Array.prototype.forEach.call(document.querySelectorAll('nav button'), function (b) { b.classList.toggle('ativa', b.dataset.aba === nome); });
     if (nome === 'quem') nomes();
     pintar();
     if (nome === 'guardar') passo();
     if (nome === 'saida') { sPasso(); atualizar(); }
+    if (nome === 'saldo') { atualizar(); $('lbusca').focus(); }
   }
   function nomes() {
     var d = $('nomes'); d.textContent = ''; $('quem').value = '';
@@ -172,7 +173,7 @@
       if (valor === 'fechar') { fecharTeclado(); return; }
       if (valor === 'ok') { if (campo === 'bipe') digitado(c.value); else if (campo === 'sbipe') sDigitado(c.value); else fecharTeclado(); return; }
       c.value = valor === '<' ? c.value.slice(0, -1) : c.value + valor;
-      if (campo === 'qtd') conta(); else if (campo === 'sqtd') sConta(); else if (campo === 'busca') buscar(); else { clearTimeout(relogio); aMaoLivre = true; $('achados').textContent = ''; }
+      if (campo === 'qtd') conta(); else if (campo === 'sqtd') sConta(); else if (campo === 'busca') buscar(); else if (campo === 'lbusca') saldo(); else { clearTimeout(relogio); aMaoLivre = true; $('achados').textContent = ''; }
     };
     return b;
   }
@@ -268,7 +269,25 @@
   /** Traz o que os outros coletores guardaram, se houver internet. Nunca mexe no item já escolhido. */
   function atualizar() {
     if (!cfg.codigo) return;
-    (pendentes().length ? enviar() : baixar(cfg.codigo)).then(function () { if (!$('t-saida').hidden && !st.item && !$('sbipe').value && campo !== 'sbipe') sPasso(); }, function () { /* sem internet: vale a última lista */ });
+    (pendentes().length ? enviar() : baixar(cfg.codigo)).then(function () { if (!$('t-saida').hidden && !st.item && !$('sbipe').value && campo !== 'sbipe') sPasso(); saldo(); }, function () { /* sem internet: vale a última lista */ });
+  }
+
+  /* ---- saldo por produto e lote, somando todos os endereços ---- */
+  function saldo() {
+    if ($('t-saldo').hidden) return;
+    var l = Regra.porProduto(Regra.saldos(cfg.pos ? cfg.pos.lista : [], pendentes()), dados.itens, $('lbusca').value), d = $('l-lista'); d.textContent = '';
+    $('l-de').textContent = cfg.pos ? 'Todos os coletores, pela planilha em ' + cfg.pos.quando + ', mais o que este ainda não enviou.' : 'Só deste coletor: a planilha ainda não foi consultada.';
+    if (!l.length) d.innerHTML = '<p class="fraco">Nada guardado com essa busca.</p>';
+    l.forEach(function (p) {
+      var c = document.createElement('div'), n = document.createElement('div'), r = document.createElement('span'), t = document.createElement('div');
+      c.className = 'caixa saldo'; n.textContent = p.nome; r.className = 'rot'; r.style.marginTop = '6px'; r.textContent = 'Total do produto';
+      t.className = 'num'; t.textContent = Regra.milhar(p.total) + ' ' + p.un; c.appendChild(n); c.appendChild(r); c.appendChild(t);
+      p.lotes.forEach(function (x) {
+        var i = document.createElement('div'), e = document.createElement('span'), q = document.createElement('b'); i.className = 'lt' + (x.q < 0 ? ' saiu' : '');
+        e.textContent = 'Lote ' + x.lote + (x.val ? ' · val. ' + x.val : ''); q.textContent = Regra.milhar(x.q) + ' ' + p.un; i.appendChild(e); i.appendChild(q); c.appendChild(i);
+      });
+      d.appendChild(c);
+    });
   }
 
   /* ---- busca e filtros dos registros ---- */
@@ -303,6 +322,7 @@
   function pintar() {
     rede(); $('n-pend').textContent = pendentes().length; $('ult').textContent = cfg.ultimo ? 'Último envio: ' + cfg.ultimo : 'Nada enviado ainda';
     $('info').textContent = dados ? 'Mapa do ZZ de ' + dados.emissao + ' · coletor ' + cfg.coletor : '';
+    saldo();
     if ($('t-registros').hidden) return;
     var ruas = Object.keys(dados.ativos).map(function (e) { return e.slice(0, 2); }).filter(function (r, k, t) { return t.indexOf(r) === k; }).sort();
     chips('c-rua', 'rua', [['', 'Todas']].concat(ruas.map(function (r) { return [r, r]; }))); chips('c-lado', 'lado', [['', 'Todos'], ['impar', 'Ímpar'], ['par', 'Par']]);
@@ -312,9 +332,9 @@
     if (regs.length && !ord.length) l.innerHTML = '<p class="fraco">Nenhum registro com esse filtro.</p>';
     if (!regs.length) l.innerHTML = '<p class="fraco">Nenhum registro neste coletor. Leia um produto na aba Guardar.</p>';
     ord.slice(0, mostrar).forEach(function (r) {
-      var d = document.createElement('div'), est = jaEstornado(r.id); d.className = 'reg';
+      var d = document.createElement('div'), est = jaEstornado(r.id); d.className = 'reg' + (r.tipo === 'SAIDA' ? ' saiu' : '');
       var a = document.createElement('div'); a.className = 'num' + (est ? ' riscado' : ''); a.style.fontSize = '18px';
-      a.textContent = (r.tipo === 'ESTORNO' ? 'ESTORNO ' : r.tipo === 'SAIDA' ? 'SAÍDA ' : '') + r.endereco + ' · ' + Regra.milhar(r.quantidade) + ' ' + r.unidade; d.appendChild(a);
+      a.textContent = (r.tipo === 'ESTORNO' ? (r.estorna_tipo === 'SAIDA' ? 'ESTORNO DE SAÍDA ' : 'ESTORNO ') : r.tipo === 'SAIDA' ? 'SAÍDA ' : '') + r.endereco + ' · ' + Regra.milhar(r.quantidade) + ' ' + r.unidade; d.appendChild(a);
       var b = document.createElement('div'); b.className = 'fraco';
       b.textContent = r.produto + ' · lote ' + r.lote + ' · ' + r.quem + ' · ' + r.hora + ' · ' +
         (r.estado === 'enviado' ? 'na planilha' : r.estado === 'recusado' ? 'RECUSADO: ' + r.motivo : 'esperando envio');
@@ -365,6 +385,9 @@
   $('s-tudo').onclick = function () { $('sqtd').value = st.item.q; fecharTeclado(); sConta(); };
   $('s-salvar').onclick = sSalvar; $('s-limpar').onclick = function () { avisar('', ''); sLimpar(); };
   $('b-teclado').onclick = function () { if (campo === 'busca') fecharTeclado(); else abrirTeclado('busca'); };
+  $('l-teclado').onclick = function () { if (campo === 'lbusca') fecharTeclado(); else abrirTeclado('lbusca'); };
+  $('l-apagar').onclick = function () { $('lbusca').value = ''; saldo(); $('lbusca').focus(); }; $('lbusca').addEventListener('input', saldo);
+  $('lbusca').addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); this.select(); } });   // a próxima leitura substitui esta
   $('b-apagar').onclick = function () { $('busca').value = ''; buscar(); }; $('busca').addEventListener('input', buscar);
   $('digitar').onclick = function () { if (campo === 'bipe') fecharTeclado(); else { clearTimeout(relogio); aMaoLivre = true; abrirTeclado('bipe'); } };
   $('apagar').onclick = apagarBipe;

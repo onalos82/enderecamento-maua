@@ -54,6 +54,22 @@
     espera.forEach(function (r) { soma(r.endereco, r.codigo, r.lote, efeito(r), r.produto); });
     return Object.keys(m).map(function (k) { return m[k]; });
   }
+  /** Saldo por produto, com os lotes dentro. A busca escolhe o produto; o total é sempre o do produto inteiro. */
+  function porProduto(lista, itens, busca) {
+    var m = {}, b = igual(busca);
+    lista.forEach(function (x) {
+      var i = itens[x.codigo], nome = i ? i[1] : x.produto || 'A IDENTIFICAR', un = i ? i[4] : '', k = nome + '|' + un, l = x.codigo + '|' + x.lote;
+      if (!m[k]) m[k] = {nome: nome, un: un, total: 0, lotes: {}};
+      if (!m[k].lotes[l]) m[k].lotes[l] = {lote: x.lote, codigo: x.codigo, val: i ? i[3] : '', q: 0};
+      m[k].total += x.q; m[k].lotes[l].q += x.q;
+    });
+    return Object.keys(m).map(function (k) {
+      m[k].lotes = Object.keys(m[k].lotes).map(function (l) { return m[k].lotes[l]; }).filter(function (l) { return l.q !== 0; }).sort(function (a, c) { return a.lote < c.lote ? -1 : 1; });
+      return m[k];
+    }).filter(function (p) {
+      return p.lotes.length && (!b || igual(p.nome).indexOf(b) >= 0 || p.lotes.some(function (l) { return igual(l.lote).indexOf(b) >= 0 || l.codigo === b; }));
+    }).sort(function (a, c) { return a.nome < c.nome ? -1 : 1; });
+  }
   function quantidade(txt) {
     var s = String(txt || '').trim();
     if (!/^(\d+|\d{1,3}(\.\d{3})+)$/.test(s)) return null;
@@ -61,6 +77,6 @@
     return n > 0 && n <= 999999999 ? n : null;
   }
   function milhar(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
-  var api = {endereco: endereco, classificar: classificar, completo: completo, procurar: procurar, passa: passa, efeito: efeito, saldos: saldos, quantidade: quantidade, milhar: milhar};
+  var api = {endereco: endereco, classificar: classificar, completo: completo, procurar: procurar, passa: passa, efeito: efeito, saldos: saldos, porProduto: porProduto, quantidade: quantidade, milhar: milhar};
   if (typeof module !== 'undefined') module.exports = api; else raiz.Regra = api;
 })(this);

@@ -15,7 +15,7 @@ h1,button,.rot,.num,input{font-family:Bahnschrift,Barlow,"Roboto Condensed",Robo
 header{background:var(--p);color:#fff;padding:8px 12px;display:flex;align-items:center;border-bottom:3px solid var(--d)}
 h1{font-size:18px;margin:0;font-weight:600}header span{margin-left:auto;border:1px solid #5fb0c5;border-radius:4px;padding:3px 8px;font-size:13px}
 #rede{padding:6px 12px;font-size:14px;border-bottom:1px solid var(--lc);color:var(--c)}#rede.espera{color:var(--ambar);font-weight:600}#rede.ok{color:var(--verde)}#rede.erro{color:var(--verm);font-weight:600}
-nav{display:flex;border-bottom:1px solid var(--l)}nav button{flex:1;background:none;border:0;border-bottom:3px solid transparent;padding:11px 2px;font-size:13px;letter-spacing:.04em;color:var(--c);text-transform:uppercase}
+nav{display:flex;border-bottom:1px solid var(--l)}nav button{flex:1;background:none;border:0;border-bottom:3px solid transparent;padding:11px 0;font-size:13px;letter-spacing:.01em;color:var(--c);text-transform:uppercase}
 nav .ativa{color:var(--p);border-color:var(--d);font-weight:600}
 main{padding:12px;max-width:560px;margin:auto}
 .rot{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--c);display:block;margin:0 0 3px}
@@ -25,7 +25,7 @@ input{width:100%;border:2px solid var(--c);border-radius:6px;padding:11px;font-s
 .b{width:100%;border-radius:6px;border:1px solid var(--c);background:#fff;color:var(--c);padding:12px;font-size:15px;letter-spacing:.06em;text-transform:uppercase;margin-top:8px}
 .b.pri{background:var(--p);border-color:var(--p);color:#fff;font-size:18px;padding:16px}.b:disabled{opacity:.45}
 .dois{display:flex;gap:8px}.msg{border-radius:8px;padding:10px 12px;margin-bottom:10px;font-weight:600;border:1px solid}.msg.erro{color:var(--verm)}.msg.ok{color:var(--verde)}.msg.aviso{color:var(--ambar)}
-.reg{border-top:1px solid var(--lc);padding:10px 0}.reg .b{width:auto;padding:8px 12px;margin-top:6px;font-size:13px}.riscado{text-decoration:line-through;opacity:.6}
+.reg{border-top:1px solid var(--lc);padding:10px 0}.reg .b{width:auto;padding:8px 12px;margin-top:6px;font-size:13px}.saiu,.saiu .num{color:var(--verm)}.lt{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--lc)}.lt b{white-space:nowrap}.riscado{text-decoration:line-through;opacity:.6}
 .dois .b{flex:1}#teclado{position:fixed;left:0;right:0;bottom:0;background:var(--f);border-top:2px solid var(--l);padding:6px 4px;z-index:5}
 #teclado>div{display:flex;gap:4px;margin-bottom:4px;justify-content:center}#teclado button{flex:1;max-width:60px;height:46px;padding:0;border:1px solid var(--l);border-radius:6px;background:#fff;color:var(--t);font-size:19px}
 #teclado.numeros button{max-width:none;height:50px;font-size:22px}#teclado button.larga{flex:2;max-width:none;font-size:14px;letter-spacing:.05em;color:var(--c)}#teclado button.ok{background:var(--p);color:#fff}
@@ -39,7 +39,7 @@ footer{padding:14px;font-size:12px;color:var(--c);display:flex;gap:6px;align-ite
 <body>
 <header><h1>Endereçamento</h1><span>SP · Mauá</span></header>
 <div id="rede" role="status"></div>
-<nav id="abas" hidden><button data-aba="guardar" class="ativa">Guardar</button><button data-aba="saida">Saída</button><button data-aba="registros">Registros</button><button data-aba="envio">Envio</button></nav>
+<nav id="abas" hidden><button data-aba="guardar" class="ativa">Guardar</button><button data-aba="saida">Saída</button><button data-aba="saldo">Saldo</button><button data-aba="registros">Registros</button><button data-aba="envio">Envio</button></nav>
 <main>
  <div id="msg" class="msg" role="alert" hidden></div>
  <section id="t-codigo" hidden>
@@ -78,6 +78,11 @@ footer{padding:14px;font-size:12px;color:var(--c);display:flex;gap:6px;align-ite
   </div>
   <button class="b" id="s-limpar" hidden>Começar de novo</button>
   <p class="fraco" id="s-de"></p>
+ </section>
+ <section id="t-saldo" hidden>
+  <label class="rot" for="lbusca">Buscar produto ou lote, ou ler no mapa</label><input id="lbusca" inputmode="none" autocomplete="off">
+  <div class="dois" style="margin-bottom:10px"><button class="b" id="l-teclado">Teclado</button><button class="b" id="l-apagar">Apagar</button></div>
+  <p class="fraco" id="l-de"></p><div id="l-lista"></div>
  </section>
  <section id="t-registros" hidden>
   <label class="rot" for="busca">Buscar produto, lote ou endereço</label><input id="busca" inputmode="none" autocomplete="off">

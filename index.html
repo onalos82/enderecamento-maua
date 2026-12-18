@@ -15,7 +15,7 @@ h1,button,.rot,.num,input{font-family:Bahnschrift,Barlow,"Roboto Condensed",Robo
 header{background:var(--p);color:#fff;padding:8px 12px;display:flex;align-items:center;border-bottom:3px solid var(--d)}
 h1{font-size:18px;margin:0;font-weight:600}header span{margin-left:auto;border:1px solid #5fb0c5;border-radius:4px;padding:3px 8px;font-size:13px}
 #rede{padding:6px 12px;font-size:14px;border-bottom:1px solid var(--lc);color:var(--c)}#rede.espera{color:var(--ambar);font-weight:600}#rede.ok{color:var(--verde)}#rede.erro{color:var(--verm);font-weight:600}
-nav{display:flex;border-bottom:1px solid var(--l)}nav button{flex:1;background:none;border:0;border-bottom:3px solid transparent;padding:11px 4px;font-size:13px;letter-spacing:.07em;color:var(--c);text-transform:uppercase}
+nav{display:flex;border-bottom:1px solid var(--l)}nav button{flex:1;background:none;border:0;border-bottom:3px solid transparent;padding:11px 2px;font-size:13px;letter-spacing:.04em;color:var(--c);text-transform:uppercase}
 nav .ativa{color:var(--p);border-color:var(--d);font-weight:600}
 main{padding:12px;max-width:560px;margin:auto}
 .rot{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--c);display:block;margin:0 0 3px}
@@ -30,6 +30,7 @@ input{width:100%;border:2px solid var(--c);border-radius:6px;padding:11px;font-s
 #teclado>div{display:flex;gap:4px;margin-bottom:4px;justify-content:center}#teclado button{flex:1;max-width:60px;height:46px;padding:0;border:1px solid var(--l);border-radius:6px;background:#fff;color:var(--t);font-size:19px}
 #teclado.numeros button{max-width:none;height:50px;font-size:22px}#teclado button.larga{flex:2;max-width:none;font-size:14px;letter-spacing:.05em;color:var(--c)}#teclado button.ok{background:var(--p);color:#fff}
 body.comteclado{padding-bottom:270px}.esc{text-align:left;text-transform:none;letter-spacing:0;color:var(--t)}
+.chips{display:flex;gap:6px;margin:0 0 8px}.chips button{flex:1;border:1px solid var(--c);border-radius:6px;background:#fff;color:var(--c);padding:10px 2px;font-size:14px}.chips .ativo{background:var(--p);border-color:var(--p);color:#fff}
 footer{padding:14px;font-size:12px;color:var(--c);display:flex;gap:6px;align-items:center;justify-content:center}
 #gira{position:fixed;inset:0;background:rgba(255,255,255,.9);display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center}
 #gira .lua{transform-origin:24px 24px;animation:v 1.4s linear infinite}@keyframes v{to{transform:rotate(360deg)}}
@@ -38,7 +39,7 @@ footer{padding:14px;font-size:12px;color:var(--c);display:flex;gap:6px;align-ite
 <body>
 <header><h1>Endereçamento</h1><span>SP · Mauá</span></header>
 <div id="rede" role="status"></div>
-<nav id="abas" hidden><button data-aba="guardar" class="ativa">Guardar</button><button data-aba="registros">Registros</button><button data-aba="envio">Envio</button></nav>
+<nav id="abas" hidden><button data-aba="guardar" class="ativa">Guardar</button><button data-aba="saida">Saída</button><button data-aba="registros">Registros</button><button data-aba="envio">Envio</button></nav>
 <main>
  <div id="msg" class="msg" role="alert" hidden></div>
  <section id="t-codigo" hidden>
@@ -63,7 +64,26 @@ footer{padding:14px;font-size:12px;color:var(--c);display:flex;gap:6px;align-ite
   <button class="b" id="limpar" hidden>Lote errado ou começar de novo</button>
   <p class="fraco">Guardando: <b id="q-atual"></b> · <a href="#" id="trocar">trocar</a></p>
  </section>
- <section id="t-registros" hidden><div id="lista"></div><button class="b" id="mais" hidden>Mostrar mais</button></section>
+ <section id="t-saida" hidden>
+  <div class="caixa feita" id="s-cx" hidden><span class="rot">Sai do endereço</span><div class="num" id="s-end"></div></div>
+  <div id="s-itens"></div>
+  <div id="s-ler"><label class="rot" for="sbipe" id="s-pede"></label><input id="sbipe" inputmode="none" autocomplete="off">
+   <div class="dois"><button class="b" id="s-teclado">Teclado</button><button class="b" id="s-apagar">Apagar</button></div></div>
+  <div id="s-fim" hidden>
+   <div class="caixa feita"><span class="rot">Produto</span><div id="s-nome"></div><div class="dois" style="margin-top:6px"><div style="flex:1"><span class="rot">Lote</span><div class="num" id="s-lote"></div></div><div style="flex:1"><span class="rot">Tem aqui</span><div class="num" id="s-tem"></div></div></div></div>
+   <button class="b" id="s-tudo" style="margin:0 0 10px"></button>
+   <label class="rot" for="sqtd" id="s-rqtd"></label><input id="sqtd" inputmode="none" autocomplete="off"><div class="fraco" id="s-conta" style="min-height:22px;margin-top:4px"></div>
+   <div class="dois" style="margin-bottom:4px"><button class="b" id="sq-teclado">Teclado</button><button class="b" id="sq-apagar">Apagar</button></div>
+   <button class="b pri" id="s-salvar">Registrar saída</button>
+  </div>
+  <button class="b" id="s-limpar" hidden>Começar de novo</button>
+  <p class="fraco" id="s-de"></p>
+ </section>
+ <section id="t-registros" hidden>
+  <label class="rot" for="busca">Buscar produto, lote ou endereço</label><input id="busca" inputmode="none" autocomplete="off">
+  <div class="dois" style="margin-bottom:10px"><button class="b" id="b-teclado">Teclado</button><button class="b" id="b-apagar">Apagar</button></div>
+  <span class="rot">Rua</span><div class="chips" id="c-rua"></div><span class="rot">Lado</span><div class="chips" id="c-lado"></div>
+  <div class="fraco" id="r-conta"></div><div id="lista"></div><button class="b" id="mais" hidden>Mostrar mais</button></section>
  <section id="t-envio" hidden>
   <div class="caixa"><span class="rot">Esperando envio</span><div class="num" id="n-pend"></div><div class="fraco" id="ult"></div></div>
   <button class="b pri" id="enviar">Enviar agora</button><button class="b" id="copia">Salvar cópia em arquivo</button>

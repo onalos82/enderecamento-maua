@@ -31,6 +31,29 @@
     partes = itens.filter(function (i) { return igual(i[2]).indexOf(b) >= 0 || (b.length > 2 && igual(i[1]).indexOf(b) >= 0); });
     return partes;
   }
+  /** Filtro da aba Registros. lado: 'par' | 'impar' pelo número da coluna (BA02A01 = par). */
+  function passa(r, f) {
+    var b = igual(f.busca);
+    if (f.rua && r.endereco.slice(0, 2) !== f.rua) return false;
+    if (f.lado && (Number(r.endereco.slice(2, 4)) % 2 === 0 ? 'par' : 'impar') !== f.lado) return false;
+    return !b || igual(r.produto).indexOf(b) >= 0 || igual(r.lote).indexOf(b) >= 0 || igual(r.endereco).indexOf(b) >= 0 || r.codigo === b;
+  }
+  /** Quanto o registro soma (+) ou tira (-) do endereço. */
+  function efeito(r) {
+    if (r.tipo === 'ESTORNO') return r.estorna_tipo === 'SAIDA' ? r.quantidade : -r.quantidade;
+    return r.tipo === 'SAIDA' ? -r.quantidade : r.quantidade;
+  }
+  /** O que há em cada endereço: a lista da planilha mais o que este coletor ainda não enviou. */
+  function saldos(lista, espera) {
+    var m = {}, soma = function (e, c, l, q, p) {
+      var k = e + '|' + c + '|' + l;
+      if (!m[k]) m[k] = {endereco: e, codigo: c, lote: l, produto: p, q: 0};
+      m[k].q += q;
+    };
+    lista.forEach(function (x) { soma(x[0], x[1], x[2], x[3], x[4]); });
+    espera.forEach(function (r) { soma(r.endereco, r.codigo, r.lote, efeito(r), r.produto); });
+    return Object.keys(m).map(function (k) { return m[k]; });
+  }
   function quantidade(txt) {
     var s = String(txt || '').trim();
     if (!/^(\d+|\d{1,3}(\.\d{3})+)$/.test(s)) return null;
@@ -38,6 +61,6 @@
     return n > 0 && n <= 999999999 ? n : null;
   }
   function milhar(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
-  var api = {endereco: endereco, classificar: classificar, completo: completo, procurar: procurar, quantidade: quantidade, milhar: milhar};
+  var api = {endereco: endereco, classificar: classificar, completo: completo, procurar: procurar, passa: passa, efeito: efeito, saldos: saldos, quantidade: quantidade, milhar: milhar};
   if (typeof module !== 'undefined') module.exports = api; else raiz.Regra = api;
 })(this);

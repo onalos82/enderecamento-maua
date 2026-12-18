@@ -1,7 +1,7 @@
 /* app.js — guarda cada registro no coletor ANTES de dizer "guardado" e envia depois (D-955). */
 (function () {
   'use strict';
-  var VERSAO = '1.5.0', LOTE = 100, PRAZO = 30000;
+  var VERSAO = '1.6.0', LOTE = 100, PRAZO = 30000;
   var $ = function (id) { return document.getElementById(id); };
   var db, dados = null, cfg = {}, regs = [], enviando = false, falha = '', mostrar = 30;
   var at = {prod: null, end: null, novo: false}, relogio = null, campo = null, aMaoLivre = false, trava = 0, aberto = '';
@@ -283,6 +283,11 @@
       var ab = aberto === p.nome + '|' + p.un, qt = p.lotes.reduce(function (s, x) { return s + x.ends.length; }, 0);
       c.className = 'caixa saldo'; c.setAttribute('role', 'button'); c.setAttribute('aria-expanded', ab); c.onclick = function () { aberto = ab ? '' : p.nome + '|' + p.un; saldo(); }; n.textContent = p.nome; r.className = 'rot'; r.style.marginTop = '6px'; r.textContent = 'Total do produto';
       t.className = 'num'; t.textContent = Regra.milhar(p.total) + ' ' + p.un; c.appendChild(n); c.appendChild(r); c.appendChild(t);
+      var zz = Regra.noZZ(p.nome, p.un, dados.itens);
+      if (zz) {
+        var w = document.createElement('div'), passa = Regra.excede(p.total, zz); w.className = passa ? 'msg erro alerta' : 'fraco'; if (passa) w.style.margin = '6px 0';
+        w.textContent = 'No mapa do ZZ: ' + Regra.milhar(zz) + ' ' + p.un + (passa ? ' · ' + Regra.milhar(Math.round((p.total - zz) * 100 / zz)) + '% a mais. Confira.' : ''); c.appendChild(w);
+      }
       p.lotes.forEach(function (x) {
         var i = document.createElement('div'), e = document.createElement('span'), q = document.createElement('b'); i.className = 'lt' + (x.q < 0 ? ' saiu' : '');
         e.textContent = 'Lote ' + x.lote + (x.val ? ' · val. ' + x.val : ''); q.textContent = Regra.milhar(x.q) + ' ' + p.un; i.appendChild(e); i.appendChild(q); c.appendChild(i);
@@ -312,6 +317,11 @@
     if (!q) { avisar('erro', 'Informe a quantidade.'); return; }
     var lote = i ? i[2] : $('n-lote').value.trim().toUpperCase(), prod = i ? i[1] : $('n-prod').value.trim().toUpperCase();
     if (!lote || !prod) { avisar('erro', 'Escreva o produto e o lote que estão na caixa.'); return; }
+    // alerta, não trava: o total do produto, somando os lotes, ficaria mais de 10% acima do mapa do ZZ
+    var zz = i ? Regra.noZZ(i[1], i[4], dados.itens) : 0, ja = !zz ? 0 : Regra.porProduto(Regra.saldos(cfg.pos ? cfg.pos.lista : [], pendentes()), dados.itens, '')
+      .reduce(function (s, p) { return p.nome === i[1] && p.un === i[4] ? p.total : s; }, 0);
+    if (Regra.excede(ja + q, zz) && !confirm('ATENÇÃO: confira a quantidade.\n\n' + prod + '\nJá guardado: ' + Regra.milhar(ja) + '\nCom este: ' + Regra.milhar(ja + q) + ' ' + i[4] +
+      '\nNo mapa do ZZ: ' + Regra.milhar(zz) + '\n\nPassa ' + Regra.milhar(Math.round((ja + q - zz) * 100 / zz)) + '% do total. Guardar mesmo assim?')) return;
     $('salvar').disabled = true;                          // toque duplo não guarda duas vezes
     var r = {id: novoId(), tipo: 'GUARDAR', quem: cfg.quem, coletor: cfg.coletor, codigo: at.prod, produto: prod, lote: lote, validade: i ? i[3] : '',
       endereco: at.end, quantidade: q, unidade: i ? i[4] : '', hora: agora(), ordem: Date.now(), estado: 'espera'};

@@ -62,6 +62,12 @@
     espera.forEach(function (r) { soma(r.endereco, r.codigo, r.lote, efeito(r), r.produto); });
     return Object.keys(m).map(function (k) { return m[k]; });
   }
+  /** Total do produto no mapa do ZZ, somando os lotes. 0 = não se sabe, e aí não há alerta. */
+  function noZZ(nome, un, itens) {
+    return Object.keys(itens).reduce(function (s, k) { var i = itens[k]; return i[1] === nome && i[4] === un ? s + (Number(i[7]) || 0) : s; }, 0);
+  }
+  /** Passou de 10% acima do ZZ? Conta inteira, para 10% exatos não alertarem por arredondamento. */
+  function excede(total, zz) { return zz > 0 && total * 10 > zz * 11; }
   /** Saldo por produto, com os lotes dentro. A busca escolhe o produto; o total é sempre o do produto inteiro. */
   function porProduto(lista, itens, busca) {
     var m = {}, b = igual(busca);
@@ -86,6 +92,6 @@
     return n > 0 && n <= 999999999 ? n : null;
   }
   function milhar(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
-  var api = {endereco: endereco, classificar: classificar, achar: achar, procurar: procurar, passa: passa, efeito: efeito, saldos: saldos, porProduto: porProduto, quantidade: quantidade, milhar: milhar};
+  var api = {endereco: endereco, classificar: classificar, achar: achar, procurar: procurar, passa: passa, efeito: efeito, saldos: saldos, porProduto: porProduto, noZZ: noZZ, excede: excede, quantidade: quantidade, milhar: milhar};
   if (typeof module !== 'undefined') module.exports = api; else raiz.Regra = api;
 })(this);

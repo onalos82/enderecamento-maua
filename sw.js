@@ -1,5 +1,5 @@
 /* sw.js — guarda a tela no coletor para abrir sem internet (D-955). Mudou qualquer arquivo: subir VERSAO aqui e no app.js. */
-var VERSAO = 'maua-1.4.0';
+var VERSAO = 'maua-1.5.0';
 var ARQUIVOS = ['./', 'index.html', 'regra.js', 'config.js', 'app.js', 'manifest.webmanifest', 'icone.svg'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(VERSAO).then(function (c) {

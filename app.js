@@ -1,10 +1,10 @@
 /* app.js — guarda cada registro no coletor ANTES de dizer "guardado" e envia depois (D-955). */
 (function () {
   'use strict';
-  var VERSAO = '1.4.0', LOTE = 100, PRAZO = 30000;
+  var VERSAO = '1.5.0', LOTE = 100, PRAZO = 30000;
   var $ = function (id) { return document.getElementById(id); };
   var db, dados = null, cfg = {}, regs = [], enviando = false, falha = '', mostrar = 30;
-  var at = {prod: null, end: null, novo: false}, relogio = null, campo = null, aMaoLivre = false, trava = 0;
+  var at = {prod: null, end: null, novo: false}, relogio = null, campo = null, aMaoLivre = false, trava = 0, aberto = '';
   var st = {end: null, item: null}, filtro = {busca: '', rua: '', lado: ''};
 
   /* ---- memória do coletor (IndexedDB) ---- */
@@ -280,12 +280,18 @@
     if (!l.length) d.innerHTML = '<p class="fraco">Nada guardado com essa busca.</p>';
     l.forEach(function (p) {
       var c = document.createElement('div'), n = document.createElement('div'), r = document.createElement('span'), t = document.createElement('div');
-      c.className = 'caixa saldo'; n.textContent = p.nome; r.className = 'rot'; r.style.marginTop = '6px'; r.textContent = 'Total do produto';
+      var ab = aberto === p.nome + '|' + p.un, qt = p.lotes.reduce(function (s, x) { return s + x.ends.length; }, 0);
+      c.className = 'caixa saldo'; c.setAttribute('role', 'button'); c.setAttribute('aria-expanded', ab); c.onclick = function () { aberto = ab ? '' : p.nome + '|' + p.un; saldo(); }; n.textContent = p.nome; r.className = 'rot'; r.style.marginTop = '6px'; r.textContent = 'Total do produto';
       t.className = 'num'; t.textContent = Regra.milhar(p.total) + ' ' + p.un; c.appendChild(n); c.appendChild(r); c.appendChild(t);
       p.lotes.forEach(function (x) {
         var i = document.createElement('div'), e = document.createElement('span'), q = document.createElement('b'); i.className = 'lt' + (x.q < 0 ? ' saiu' : '');
         e.textContent = 'Lote ' + x.lote + (x.val ? ' · val. ' + x.val : ''); q.textContent = Regra.milhar(x.q) + ' ' + p.un; i.appendChild(e); i.appendChild(q); c.appendChild(i);
+        if (ab) x.ends.forEach(function (z) {
+          var o = document.createElement('div'), g = document.createElement('span'), h = document.createElement('span'); o.className = 'en' + (z.q < 0 ? ' saiu' : '');
+          g.className = 'num'; g.textContent = z.endereco; h.textContent = Regra.milhar(z.q) + ' ' + p.un; o.appendChild(g); o.appendChild(h); c.appendChild(o);
+        });
       });
+      var v = document.createElement('div'); v.className = 'abre'; v.textContent = ab ? 'Esconder endereços' : 'Ver ' + qt + (qt === 1 ? ' endereço' : ' endereços'); c.appendChild(v);
       d.appendChild(c);
     });
   }

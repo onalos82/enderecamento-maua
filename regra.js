@@ -68,11 +68,12 @@
     lista.forEach(function (x) {
       var i = itens[x.codigo], nome = i ? i[1] : x.produto || 'A IDENTIFICAR', un = i ? i[4] : '', k = nome + '|' + un, l = x.codigo + '|' + x.lote;
       if (!m[k]) m[k] = {nome: nome, un: un, total: 0, lotes: {}};
-      if (!m[k].lotes[l]) m[k].lotes[l] = {lote: x.lote, codigo: x.codigo, val: i ? i[3] : '', q: 0};
+      if (!m[k].lotes[l]) m[k].lotes[l] = {lote: x.lote, codigo: x.codigo, val: i ? i[3] : '', q: 0, ends: []};
       m[k].total += x.q; m[k].lotes[l].q += x.q;
+      if (x.q) m[k].lotes[l].ends.push({endereco: x.endereco, q: x.q});
     });
     return Object.keys(m).map(function (k) {
-      m[k].lotes = Object.keys(m[k].lotes).map(function (l) { return m[k].lotes[l]; }).filter(function (l) { return l.q !== 0; }).sort(function (a, c) { return a.lote < c.lote ? -1 : 1; });
+      m[k].lotes = Object.keys(m[k].lotes).map(function (l) { return m[k].lotes[l]; }).filter(function (l) { l.ends.sort(function (a, c) { return a.endereco < c.endereco ? -1 : 1; }); return l.ends.length; }).sort(function (a, c) { return a.lote < c.lote ? -1 : 1; });
       return m[k];
     }).filter(function (p) {
       return p.lotes.length && (!b || igual(p.nome).indexOf(b) >= 0 || p.lotes.some(function (l) { return igual(l.lote).indexOf(b) >= 0 || l.codigo === b; }));

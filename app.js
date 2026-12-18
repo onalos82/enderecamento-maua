@@ -1,10 +1,10 @@
 /* app.js — guarda cada registro no coletor ANTES de dizer "guardado" e envia depois (D-955). */
 (function () {
   'use strict';
-  var VERSAO = '1.0.0', LOTE = 100, PRAZO = 30000;
+  var VERSAO = '1.1.0', LOTE = 100, PRAZO = 30000;
   var $ = function (id) { return document.getElementById(id); };
   var db, dados = null, cfg = {}, regs = [], enviando = false, falha = '', mostrar = 30;
-  var at = {prod: null, end: null, novo: false}, relogio = null;
+  var at = {prod: null, end: null, novo: false}, relogio = null, campo = null, aMaoLivre = false, antes = {t: 0, n: 0};
 
   /* ---- memória do coletor (IndexedDB) ---- */
   function abrir() {
@@ -96,6 +96,7 @@
     else { e.className = 'ok'; e.textContent = regs.length ? 'Tudo enviado à planilha' : 'Pronto para guardar'; }
   }
   function tela(nome) {
+    fecharTeclado();
     ['codigo', 'quem', 'guardar', 'registros', 'envio'].forEach(function (t) { $('t-' + t).hidden = t !== nome; });
     $('abas').hidden = nome === 'codigo' || nome === 'quem';
     Array.prototype.forEach.call(document.querySelectorAll('nav button'), function (b) { b.classList.toggle('ativa', b.dataset.aba === nome); });
@@ -114,6 +115,7 @@
     guardarCfg().then(function () { avisar('', ''); tela('guardar'); }, erroGravar);
   }
   function passo() {
+    fecharTeclado(); $('achados').textContent = '';
     var i = at.prod && dados.itens[at.prod];
     $('q-atual').textContent = cfg.quem;
     $('cx-prod').hidden = !i; $('cx-novo').hidden = !at.novo; $('cx-end').hidden = !at.end;
@@ -140,8 +142,50 @@
     $('salvar').textContent = lote ? 'Lote ' + lote + ' confere · Guardar' : 'Guardar';
     $('salvar').disabled = !q;
   }
+  /* ---- teclado da página: o do Android não abre em muitos coletores, e aqui só aparece quando chamado ---- */
+  function fecharTeclado() { campo = null; $('teclado').hidden = true; document.body.classList.remove('comteclado'); }
+  function abrirTeclado(id) {
+    var t = $('teclado'), num = id === 'qtd'; campo = id;
+    t.textContent = ''; t.className = num ? 'numeros' : '';
+    (num ? ['123', '456', '789', '<0'] : ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM-/<']).forEach(function (l) {
+      var d = document.createElement('div'); l.split('').forEach(function (c) { d.appendChild(tecla(c === '<' ? '\u232b' : c, '', c)); });
+      if (num && l === '<0') d.appendChild(tecla('OK', 'ok', 'ok'));
+      t.appendChild(d);
+    });
+    if (!num) { var u = document.createElement('div'); u.appendChild(tecla('FECHAR', 'larga', 'fechar')); u.appendChild(tecla('ESPAÇO', 'larga', ' ')); u.appendChild(tecla('OK', 'larga ok', 'ok')); t.appendChild(u); }
+    t.hidden = false; document.body.classList.add('comteclado'); $(id).focus(); $(id).scrollIntoView({block: 'center'});
+  }
+  function tecla(rotulo, classe, valor) {
+    var b = document.createElement('button'); b.type = 'button'; b.className = classe; b.textContent = rotulo;
+    b.setAttribute('aria-label', valor === '<' ? 'Apagar o último' : rotulo);
+    b.addEventListener('mousedown', function (e) { e.preventDefault(); });          // não tira o foco do campo
+    b.onclick = function () {
+      var c = $(campo); if (!c) return;
+      if (valor === 'fechar') { fecharTeclado(); return; }
+      if (valor === 'ok') { if (campo === 'bipe') digitado(c.value); else fecharTeclado(); return; }
+      c.value = valor === '<' ? c.value.slice(0, -1) : c.value + valor;
+      if (campo === 'qtd') conta(); else { clearTimeout(relogio); aMaoLivre = true; $('achados').textContent = ''; }
+    };
+    return b;
+  }
+  /** Digitado à mão: código, endereço, lote ou nome. O que não serve fica no campo, para corrigir. */
+  function digitado(txt) {
+    if (!txt.trim()) return;
+    if (Regra.classificar(txt).tipo !== 'nada') { lido(txt); return; }
+    var l = at.prod ? [] : Regra.procurar(txt, Object.keys(dados.itens).map(function (k) { return dados.itens[k]; }));
+    if (!l.length) { avisar('erro', at.prod ? 'Endereço não reconhecido. Exemplo: BA02A01.' : 'Não achei esse lote, produto ou endereço. Corrija ou apague.'); return; }
+    if (l.length === 1) { lido(l[0][0]); return; }
+    avisar('', ''); fecharTeclado();
+    var d = $('achados'); d.textContent = '';
+    var p = document.createElement('p'); p.className = 'fraco'; p.textContent = l.length > 20 ? 'Muitos produtos (' + l.length + '): mostrando 20. Digite mais.' : 'Qual é o da caixa?'; d.appendChild(p);
+    l.slice(0, 20).forEach(function (i) {
+      var b = document.createElement('button'); b.className = 'b esc'; b.textContent = i[1] + ' · lote ' + i[2] + ' · ' + i[3]; b.onclick = function () { lido(i[0]); }; d.appendChild(b);
+    });
+  }
+  function apagarBipe() { clearTimeout(relogio); $('bipe').value = ''; $('achados').textContent = ''; aMaoLivre = false; antes = {t: 0, n: 0}; avisar('', ''); $('bipe').focus(); }
+
   function lido(txt) {
-    var r = Regra.classificar(txt); $('bipe').value = ''; $('bipe').setAttribute('inputmode', 'none'); avisar('', '');
+    var r = Regra.classificar(txt); $('bipe').value = ''; aMaoLivre = false; antes = {t: 0, n: 0}; avisar('', '');
     if (r.tipo === 'produto') { at.prod = r.valor; at.novo = !dados.itens[r.valor]; }
     else if (r.tipo === 'endereco') {
       if (dados.inativos[r.valor]) avisar('erro', r.valor + ' está inativo. Use outro endereço.');
@@ -210,13 +254,21 @@
   };
   $('comecar').onclick = function () { entrarComo($('quem').value); };
   $('trocar').onclick = function (e) { e.preventDefault(); tela('quem'); };
-  $('bipe').addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); clearTimeout(relogio); lido(this.value); } });
+  $('bipe').addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); clearTimeout(relogio); if (aMaoLivre) digitado(this.value); else lido(this.value); } });
   $('bipe').addEventListener('input', function () {
-    var v = this.value; clearTimeout(relogio);
-    // 12 números podem ser o começo dos 18 do produto: só vale depois de o leitor parar
-    if (Regra.completo(v)) relogio = setTimeout(function () { lido($('bipe').value); }, 350);
+    var v = this.value, t = Date.now(); clearTimeout(relogio);
+    if (!v) aMaoLivre = false;
+    else if (antes.n > 0 && v.length - antes.n <= 1 && t - antes.t > 200) aMaoLivre = true;      // o leitor não para entre as letras; a pessoa para
+    antes = {t: t, n: v.length};
+    if (!v || aMaoLivre) return;
+    // 12 números podem ser o começo dos 18 do produto: só vale depois de o leitor parar. Leitura pela metade sai sozinha.
+    relogio = setTimeout(function () { lido($('bipe').value); }, Regra.completo(v) ? 350 : 1500);
   });
-  $('digitar').onclick = function () { $('bipe').setAttribute('inputmode', 'text'); $('bipe').blur(); $('bipe').focus(); };
+  $('digitar').onclick = function () { if (campo === 'bipe') fecharTeclado(); else { clearTimeout(relogio); aMaoLivre = true; abrirTeclado('bipe'); } };
+  $('apagar').onclick = apagarBipe;
+  $('q-teclado').onclick = function () { if (campo === 'qtd') fecharTeclado(); else abrirTeclado('qtd'); };
+  $('q-apagar').onclick = function () { $('qtd').value = ''; conta(); $('qtd').focus(); };
+  $('qtd').addEventListener('click', function () { if (campo !== 'qtd') abrirTeclado('qtd'); });
   $('qtd').addEventListener('input', conta); $('n-lote').addEventListener('input', conta);
   $('qtd').addEventListener('keydown', function (e) {
     if (e.key !== 'Enter') return;
@@ -238,6 +290,10 @@
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
     if (cfg.codigo) { enviar(); baixar(cfg.codigo).then(pintar, function () { /* sem internet: vale a lista que já está no coletor */ }); }
   }).catch(function (e) { girar(''); avisar('erro', 'Este navegador não consegue guardar registros (' + (e && e.message || e) + '). Use o Chrome, fora da janela anônima.'); });
+  // versão nova chegou: troca sozinha, mas nunca no meio de um registro
+  if ('serviceWorker' in navigator && navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', function () {
+    var v = setInterval(function () { if (!at.prod && !at.end && !$('bipe').value && !enviando) { clearInterval(v); location.reload(); } }, 1000);
+  });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(function () { return navigator.serviceWorker.ready; })
     .then(function () { $('ver').textContent = 'Endereçamento Mauá ' + VERSAO + ' · abre sem internet'; }, function () { avisar('aviso', 'Esta página ainda não abre sem internet neste aparelho.'); });
   else avisar('aviso', 'Este navegador não abre a página sem internet. Use o Chrome.');

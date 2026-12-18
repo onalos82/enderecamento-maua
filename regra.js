@@ -21,6 +21,16 @@
   }
   /** Leitura completa sem Enter: o coletor pode não mandar o Enter no fim. */
   function completo(lido) { return /^\D{0,3}(\d{18})$/.test(lido) || (/^\D{0,3}(\d{12})$/.test(lido)); }
+  function igual(s) { return String(s || '').toUpperCase().replace(/O/g, '0').replace(/[^0-9A-Z]/g, ''); }
+  /** Produto digitado: o mapa não mostra os números do código, então vale o lote (inteiro manda) ou parte do nome. O = zero. */
+  function procurar(txt, itens) {
+    var b = igual(txt), certos, partes;
+    if (b.length < 2) return [];
+    certos = itens.filter(function (i) { return igual(i[2]) === b; });
+    if (certos.length) return certos;
+    partes = itens.filter(function (i) { return igual(i[2]).indexOf(b) >= 0 || (b.length > 2 && igual(i[1]).indexOf(b) >= 0); });
+    return partes;
+  }
   function quantidade(txt) {
     var s = String(txt || '').trim();
     if (!/^(\d+|\d{1,3}(\.\d{3})+)$/.test(s)) return null;
@@ -28,6 +38,6 @@
     return n > 0 && n <= 999999999 ? n : null;
   }
   function milhar(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
-  var api = {endereco: endereco, classificar: classificar, completo: completo, quantidade: quantidade, milhar: milhar};
+  var api = {endereco: endereco, classificar: classificar, completo: completo, procurar: procurar, quantidade: quantidade, milhar: milhar};
   if (typeof module !== 'undefined') module.exports = api; else raiz.Regra = api;
 })(this);

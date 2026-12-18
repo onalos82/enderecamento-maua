@@ -26,6 +26,10 @@ input{width:100%;border:2px solid var(--c);border-radius:6px;padding:11px;font-s
 .b.pri{background:var(--p);border-color:var(--p);color:#fff;font-size:18px;padding:16px}.b:disabled{opacity:.45}
 .dois{display:flex;gap:8px}.msg{border-radius:8px;padding:10px 12px;margin-bottom:10px;font-weight:600;border:1px solid}.msg.erro{color:var(--verm)}.msg.ok{color:var(--verde)}.msg.aviso{color:var(--ambar)}
 .reg{border-top:1px solid var(--lc);padding:10px 0}.reg .b{width:auto;padding:8px 12px;margin-top:6px;font-size:13px}.riscado{text-decoration:line-through;opacity:.6}
+.dois .b{flex:1}#teclado{position:fixed;left:0;right:0;bottom:0;background:var(--f);border-top:2px solid var(--l);padding:6px 4px;z-index:5}
+#teclado>div{display:flex;gap:4px;margin-bottom:4px;justify-content:center}#teclado button{flex:1;max-width:60px;height:46px;padding:0;border:1px solid var(--l);border-radius:6px;background:#fff;color:var(--t);font-size:19px}
+#teclado.numeros button{max-width:none;height:50px;font-size:22px}#teclado button.larga{flex:2;max-width:none;font-size:14px;letter-spacing:.05em;color:var(--c)}#teclado button.ok{background:var(--p);color:#fff}
+body.comteclado{padding-bottom:270px}.esc{text-align:left;text-transform:none;letter-spacing:0;color:var(--t)}
 footer{padding:14px;font-size:12px;color:var(--c);display:flex;gap:6px;align-items:center;justify-content:center}
 #gira{position:fixed;inset:0;background:rgba(255,255,255,.9);display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center}
 #gira .lua{transform-origin:24px 24px;animation:v 1.4s linear infinite}@keyframes v{to{transform:rotate(360deg)}}
@@ -50,9 +54,10 @@ footer{padding:14px;font-size:12px;color:var(--c);display:flex;gap:6px;align-ite
   <div class="caixa" id="cx-novo" hidden><div class="msg aviso" style="border:0;padding:0">Código novo, fora do mapa. Escreva o que está na caixa.</div>
    <label class="rot" for="n-prod">Produto</label><input id="n-prod" maxlength="200"><label class="rot" for="n-lote" style="margin-top:8px">Lote</label><input id="n-lote" maxlength="60" autocapitalize="characters"></div>
   <div class="caixa feita" id="cx-end" hidden><span class="rot">Endereço</span><div class="num" id="e-cod"></div></div>
-  <div id="ler"><label class="rot" for="bipe" id="pede"></label><input id="bipe" inputmode="none" autocomplete="off"><button class="b" id="digitar">Digitar o código</button></div>
+  <div id="ler"><label class="rot" for="bipe" id="pede"></label><input id="bipe" inputmode="none" autocomplete="off"><div class="dois"><button class="b" id="digitar">Teclado</button><button class="b" id="apagar">Apagar</button></div><div id="achados"></div></div>
   <div id="fim" hidden>
-   <label class="rot" for="qtd" id="r-qtd">Quantidade</label><input id="qtd" inputmode="numeric" autocomplete="off"><div class="fraco" id="conta" style="min-height:22px;margin-top:4px"></div>
+   <label class="rot" for="qtd" id="r-qtd">Quantidade</label><input id="qtd" inputmode="none" autocomplete="off"><div class="fraco" id="conta" style="min-height:22px;margin-top:4px"></div>
+   <div class="dois" style="margin-bottom:4px"><button class="b" id="q-teclado">Teclado</button><button class="b" id="q-apagar">Apagar</button></div>
    <button class="b pri" id="salvar"></button>
   </div>
   <button class="b" id="limpar" hidden>Lote errado ou começar de novo</button>
@@ -67,6 +72,7 @@ footer{padding:14px;font-size:12px;color:var(--c);display:flex;gap:6px;align-ite
  </section>
 </main>
 <footer><svg width="18" height="18" viewBox="0 0 48 48" fill="none" stroke="#005285" stroke-width="3"><circle cx="24" cy="24" r="10" fill="#005285"/><ellipse cx="24" cy="24" rx="21" ry="7" transform="rotate(-20 24 24)"/></svg><span id="ver"></span></footer>
+<div id="teclado" hidden></div>
 <div id="gira" hidden><svg width="64" height="64" viewBox="0 0 48 48" fill="none" stroke="#005285" stroke-width="2"><circle cx="24" cy="24" r="9" fill="#005285"/><circle cx="24" cy="24" r="19"/><circle class="lua" cx="24" cy="5" r="3.5" fill="#088cb3" stroke="none"/></svg><div id="g-txt"></div></div>
 <script src="config.js"></script><script src="regra.js"></script><script src="app.js"></script>
 </body>

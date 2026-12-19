@@ -92,6 +92,21 @@
     return n > 0 && n <= 999999999 ? n : null;
   }
   function milhar(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
-  var api = {endereco: endereco, classificar: classificar, achar: achar, procurar: procurar, passa: passa, efeito: efeito, saldos: saldos, porProduto: porProduto, noZZ: noZZ, excede: excede, quantidade: quantidade, milhar: milhar};
+  /** Dígito de controle dos códigos de barras de produto e de caixa (8, 12, 13 ou 14 dígitos). */
+  function gtin(s) {
+    if (!/^(\d{8}|\d{12,14})$/.test(s)) return false;
+    var soma = 0, n = s.length;
+    for (var k = 0; k < n - 1; k++) soma += Number(s[n - 2 - k]) * (k % 2 ? 1 : 3);
+    return (10 - soma % 10) % 10 === Number(s[n - 1]);
+  }
+  /** Código que não é desta tela: diz o que é, para o operador não insistir. '' = não se sabe (pode ser leitura pela metade). */
+  function fora(lido) {
+    var d = String(lido || '').trim().replace(/^\][A-Z]\d/, '');
+    if (/^VOL\s*\d+\/\d+/i.test(d) || /^GS\d{11}$/.test(d) || /^00\d{18}$/.test(d) || /^https?:\/\//i.test(d))
+      return 'Etiqueta de transporte ou de bula: não é do produto. Leia o QR da AMED ou a etiqueta do Listo.';
+    if (gtin(d) || /^01\d{14}/.test(d) || /^\(01\)/.test(d)) return 'Código do fabricante: esta tela ainda não usa. Leia o QR da AMED ou a etiqueta do Listo.';
+    return '';
+  }
+  var api = {endereco: endereco, classificar: classificar, achar: achar, procurar: procurar, passa: passa, efeito: efeito, saldos: saldos, porProduto: porProduto, noZZ: noZZ, excede: excede, quantidade: quantidade, milhar: milhar, gtin: gtin, fora: fora};
   if (typeof module !== 'undefined') module.exports = api; else raiz.Regra = api;
 })(this);

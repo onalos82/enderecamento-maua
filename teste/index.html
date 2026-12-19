@@ -69,9 +69,9 @@ input{width:100%;border:2px solid var(--c);border-radius:6px;padding:11px;font-s
 <script>
 (function () {
   'use strict';
-  var VERSAO = '2.0.0', PRAZO = 30000, ESPERA = 300, CHAVE = 'maua-teste';
+  var VERSAO = '2.1.0', PRAZO = 30000, CHAVE = 'maua-teste';
   var $ = function (id) { return document.getElementById(id); };
-  var est = {}, at = null, inicio = 0, fim = 0, relogio = null, enviando = false, digitando = false, alvo = '';
+  var est = {}, at = null, inicio = 0, fim = 0, pedacos = 0, pausa = 0, relogio = null, enviando = false, digitando = false, alvo = '';
 
   /* ---- guardado no aparelho: o teste não se perde se a página fechar ---- */
   function carregar() { try { est = JSON.parse(localStorage.getItem(CHAVE)) || {}; } catch (e) { est = {}; } est.fila = est.fila || []; est.vistas = est.vistas || {}; est.feitos = est.feitos || []; est.hist = est.hist || []; }
@@ -173,11 +173,11 @@ input{width:100%;border:2px solid var(--c);border-radius:6px;padding:11px;font-s
   /* ---- leitura ---- */
   function processar() {
     clearTimeout(relogio);
-    var txt = $('bipe').value, ms = inicio ? fim - inicio : 0; $('bipe').value = ''; inicio = 0;
+    var txt = $('bipe').value, ms = inicio ? fim - inicio : 0, partes = pedacos, maior = pausa; $('bipe').value = ''; inicio = 0;
     if (!txt.trim()) return;
-    var q = Amed.qr(txt), d = !q && Amed.dun(txt.trim()), e = !q && !d && endereco(txt.trim()), res, detalhe = '';
+    var q = Amed.qr(txt), d = !q && Amed.dun(txt.trim()), e = !q && !d && endereco(txt.trim()), res, detalhe = partes > 1 ? 'chegou em ' + partes + ' pedaços, maior pausa ' + maior + ' ms' : '';
     if (q) {
-      res = (q.avisos.length || q.loteDuvida ? 'QR lido, sinais trocados' : 'QR lido certo') + qr(q); detalhe = q.avisos.join('; ');
+      res = (q.avisos.length || q.loteDuvida ? 'QR lido, sinais trocados' : 'QR lido certo') + qr(q); detalhe = [detalhe].concat(q.avisos).filter(Boolean).join('; ');
     } else if (d) { res = 'código de barras da caixa'; avisar('aviso', 'Código de barras da caixa (' + d + '): diz o produto, mas não o lote nem o número da caixa. Leia o QR.'); }
     else if (e) { res = 'endereço ' + e; end(e); }
     else { res = 'não reconhecido'; avisar('erro', 'Não reconheci este código.'); }
@@ -245,8 +245,35 @@ input{width:100%;border:2px solid var(--c);border-radius:6px;padding:11px;font-s
     rede(); if (!sem) passo(); else $(est.codigo ? 'quem' : 'codigo').focus();
   }
 
-  $('bipe').addEventListener('input', function () { var a = Date.now(); if (!inicio) inicio = a; fim = a; clearTimeout(relogio); relogio = setTimeout(processar, ESPERA); });
-  $('bipe').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); processar(); } });
+  /* Leitor (2.1.0): igual à tela real, só vale o código inteiro. O coletor às vezes para no meio
+     da leitura (no teste de 19/12 o endereço chegou em dois pedaços); então não se corta por pausa curta. */
+  function gtin(s) {
+    if (!/^(\d{8}|\d{12,14})$/.test(s)) return false;
+    var soma = 0, n = s.length;
+    for (var k = 0; k < n - 1; k++) soma += Number(s[n - 2 - k]) * (k % 2 ? 1 : 3);
+    return (10 - soma % 10) % 10 === Number(s[n - 1]);
+  }
+  function inteiro(v) {                                   // ms a esperar antes de aceitar; 0 = ainda não está inteiro
+    var t = v.trim();
+    if (Amed.qr(v) || endereco(t)) return 80;
+    if (/^\d{18}$/.test(t)) return 150;
+    if (gtin(t)) return 250;                              // EAN/DUN: um pedaço pode fechar a conta por acaso; espera um pouco mais
+    return 0;
+  }
+  $('bipe').addEventListener('input', function () {
+    var a = Date.now(), v = $('bipe').value, w;
+    if (!v) { inicio = 0; return; }
+    if (!inicio) { inicio = a; pedacos = 1; pausa = 0; }
+    else { if (a - fim > 150) pedacos += 1; pausa = Math.max(pausa, a - fim); }
+    fim = a; clearTimeout(relogio);
+    w = inteiro(v); relogio = setTimeout(processar, w || 2500);     // pela metade: espera o resto até 2,5 s
+  });
+  $('bipe').addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== 'Tab') return;
+    e.preventDefault(); clearTimeout(relogio);
+    if (inteiro($('bipe').value)) processar();
+    else relogio = setTimeout(processar, 700);           // Enter antes do resto: espera mais um pouco
+  });
   $('digitar').onclick = function () { if (at && at.q) abrirTeclado('caixas'); };
   $('aberta').onclick = function () { if (at && at.q) abrirTeclado('aberta'); };
   $('guardar').onclick = guardar;

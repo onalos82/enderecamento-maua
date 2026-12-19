@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#005285">
+<link rel="icon" href="../icone.svg">
+<title>Teste do leitor · Mauá</title>
+<!-- Teste do leitor do coletor para o QR da AMED (D-955, 19/12/2026). Não grava nada: nem no coletor, nem na planilha. -->
+<style>
+:root{--p:#005285;--d:#088cb3;--c:#4f758e;--f:#eef6f9;--l:#b5d6e1;--lc:#d7e9ef;--t:#143a54;--verde:#0a7a4f;--ambar:#a86200;--verm:#b30000}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;font:16px "Segoe UI",Roboto,sans-serif;color:var(--t);background:#fff}
+h1,button,.rot,.num,input{font-family:Bahnschrift,Barlow,"Roboto Condensed",Roboto,sans-serif}
+header{background:var(--p);color:#fff;padding:8px 12px;display:flex;align-items:center;border-bottom:3px solid var(--d)}
+h1{font-size:18px;margin:0;font-weight:600}header span{margin-left:auto;border:1px solid #5fb0c5;border-radius:4px;padding:3px 8px;font-size:13px}
+main{padding:12px;max-width:560px;margin:auto}
+.rot{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--c);display:block;margin:0 0 3px}
+.caixa{border:1px solid var(--l);border-radius:8px;padding:10px 12px;margin-bottom:10px}.caixa.feita{background:var(--f)}
+.num{font-size:22px;font-weight:600;color:var(--p);line-height:1.15;overflow-wrap:anywhere}.fraco{color:var(--c);font-size:14px}
+input{width:100%;border:2px solid var(--c);border-radius:6px;padding:11px;font-size:20px;color:var(--t);background:#fff}input:focus{outline:0;border-color:var(--d)}
+.b{width:100%;border-radius:6px;border:1px solid var(--c);background:#fff;color:var(--c);padding:12px;font-size:15px;letter-spacing:.06em;text-transform:uppercase;margin-top:8px}
+.msg{border-radius:8px;padding:10px 12px;margin-bottom:10px;font-weight:600;border:1px solid}.msg.erro{color:var(--verm)}.msg.ok{color:var(--verde)}.msg.aviso{color:var(--ambar)}
+.bruto{font:15px Consolas,"Roboto Mono",monospace;overflow-wrap:anywhere;line-height:1.7}.bruto i{font-style:normal;background:#fde8c8;border:1px solid var(--ambar);border-radius:3px;padding:0 3px;margin:0 1px}
+.campo{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid var(--lc)}.campo b{text-align:right}
+.reg{border-top:1px solid var(--lc);padding:8px 0}
+</style>
+</head>
+<body>
+<header><h1>Teste do leitor</h1><span>SP · Mauá</span></header>
+<main>
+ <div class="msg aviso">Página de teste: não grava nada, nem no coletor nem na planilha.</div>
+ <label class="rot" for="bipe">Leia o QR da caixa, o código de barras da caixa ou um endereço</label>
+ <input id="bipe" inputmode="none" autocomplete="off" autocorrect="off" spellcheck="false">
+ <div id="res" role="status"></div>
+ <section class="caixa" id="cx-sim" hidden>
+  <span class="rot">Caixa a caixa (simulação)</span>
+  <div class="fraco" id="s-end">Endereço: nenhum lido ainda</div>
+  <div id="sim"></div>
+ </section>
+ <section class="caixa"><span class="rot">Leituras</span><div id="hist" class="fraco">Nenhuma ainda.</div></section>
+ <button class="b" id="limpar">Limpar o teste</button>
+</main>
+<script src="../amed.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var inicio = 0, fim = 0, relogio = null, lidas = [], caixas = {}, grupos = {}, endAtual = '';
+  var ESPERA = 300;   // sem tecla nova por este tempo = a leitura acabou (há leitor que não manda Enter)
+
+  function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+  function hora() { return new Date().toLocaleTimeString('pt-BR'); }
+  function campo(pai, rotulo, valor) { var d = el('div', 'campo'); d.appendChild(el('span', '', rotulo)); d.appendChild(el('b', '', valor)); pai.appendChild(d); }
+  /** Mostra o que chegou, com cada sinal que não é letra nem número destacado (é ali que o leitor costuma trocar). */
+  function bruto(txt) {
+    var d = el('div', 'bruto');
+    Array.prototype.forEach.call(txt, function (ch) {
+      if (/[0-9A-Za-z]/.test(ch)) d.appendChild(document.createTextNode(ch));
+      else d.appendChild(el('i', '', ch === ' ' ? 'espaço' : ch));
+    });
+    return d;
+  }
+  function endereco(s) {
+    var limpo = s.toUpperCase().replace(/^\][A-Z]\d/, '').replace(/[^0-9A-Z]/g, ''), m = /^1(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)0$/.exec(limpo);
+    if (m) {
+      var r = [Number(m[1]), Number(m[2]), Number(m[4])];
+      if (r.every(function (n) { return n >= 65 && n <= 90; })) return String.fromCharCode(r[0], r[1]) + m[3] + String.fromCharCode(r[2]) + m[5];
+    }
+    m = /^1?([A-Z]{2}\d\d[A-Z]\d\d)$/.exec(limpo);
+    return m ? m[1] : '';
+  }
+  function processar() {
+    clearTimeout(relogio);
+    var txt = $('bipe').value, ms = fim - inicio; $('bipe').value = ''; inicio = 0;
+    if (!txt.trim()) return;
+    var r = $('res'); r.textContent = '';
+    var q = Amed.qr(txt), d = !q && Amed.dun(txt.trim()), e = !q && !d && endereco(txt.trim()), msg, cx = el('div', 'caixa feita');
+    if (q) {
+      msg = el('div', 'msg ' + (q.avisos.length || q.loteDuvida ? 'aviso' : 'ok'), q.avisos.length ? 'QR da AMED lido, mas o leitor trocou sinais' : 'QR da AMED lido certo');
+      campo(cx, 'Produto na AMED', q.produto); campo(cx, 'Lote (como no Listo)', q.lote + (q.loteDuvida ? ' ?' : ''));
+      campo(cx, 'Caixa cheia', String(q.quantidade)); campo(cx, 'Número da caixa', q.caixa); campo(cx, 'Fabricação', q.fabricacao);
+      q.avisos.forEach(function (a) { cx.appendChild(el('div', 'fraco', 'Atenção: ' + a + '.')); });
+      if (q.loteDuvida) cx.appendChild(el('div', 'fraco', 'O lote chegou sem o sinal do meio: não dá para separar com certeza.'));
+      if (!somar(q)) { msg.className = 'msg erro'; msg.textContent = 'Esta caixa já foi lida às ' + caixas[q.caixa] + '. Não somou de novo.'; }
+    } else if (d) {
+      msg = el('div', 'msg ok', 'Código de barras da caixa lido certo'); campo(cx, 'Código', d);
+      cx.appendChild(el('div', 'fraco', 'Este código diz o produto, mas não o lote nem o número da caixa.'));
+    } else if (e) {
+      msg = el('div', 'msg ok', 'Endereço lido: ' + e); endAtual = e; $('s-end').textContent = 'Endereço: ' + e; $('cx-sim').hidden = false;
+    } else {
+      msg = el('div', 'msg erro', 'Não reconheci este código. Tire uma foto desta tela e da etiqueta.');
+    }
+    r.appendChild(msg);
+    var b = el('div', 'caixa'); b.appendChild(el('span', 'rot', 'Chegou do leitor (' + txt.length + ' sinais, ' + (ms > 0 ? ms + ' ms' : 'de uma vez') + ')'));
+    b.appendChild(bruto(txt)); r.appendChild(b);
+    if (cx.childNodes.length) r.appendChild(cx);
+    lidas.unshift({hora: hora(), txt: txt, ok: !!(q || d || e)}); historico();
+  }
+  /** Caixa a caixa: cada QR soma uma caixa ao produto e lote; a mesma caixa lida de novo não soma. */
+  function somar(q) {
+    $('cx-sim').hidden = false;
+    var ja = caixas[q.caixa];
+    if (ja) return false;
+    caixas[q.caixa] = hora();
+    var k = (endAtual || 'sem endereço') + ' · ' + q.produto + ' · ' + q.lote;
+    if (!grupos[k]) grupos[k] = {caixas: 0, total: 0};
+    grupos[k].caixas += 1; grupos[k].total += q.quantidade;
+    var s = $('sim'); s.textContent = '';
+    Object.keys(grupos).forEach(function (g) {
+      var d = el('div', 'reg'); d.appendChild(el('div', '', g));
+      d.appendChild(el('div', 'num', grupos[g].caixas + (grupos[g].caixas > 1 ? ' caixas' : ' caixa') + ' = ' + grupos[g].total)); s.appendChild(d);
+    });
+    return true;
+  }
+  function historico() {
+    var h = $('hist'); h.textContent = '';
+    lidas.slice(0, 20).forEach(function (l) { var d = el('div', 'reg'); d.appendChild(el('div', 'fraco', l.hora + (l.ok ? '' : ' · não reconhecido'))); d.appendChild(bruto(l.txt)); h.appendChild(d); });
+  }
+  $('bipe').addEventListener('input', function () {
+    var agora = Date.now(); if (!inicio) inicio = agora; fim = agora;
+    clearTimeout(relogio); relogio = setTimeout(processar, ESPERA);
+  });
+  $('bipe').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); processar(); } });
+  $('limpar').onclick = function () { lidas = []; caixas = {}; grupos = {}; endAtual = ''; $('res').textContent = ''; $('sim').textContent = ''; $('s-end').textContent = 'Endereço: nenhum lido ainda'; $('cx-sim').hidden = true; historico(); $('hist').textContent = 'Nenhuma ainda.'; $('bipe').focus(); };
+  document.addEventListener('click', function (e) { if (e.target.tagName !== 'BUTTON') $('bipe').focus(); });
+  $('bipe').focus();
+})();
+</script>
+</body>
+</html>

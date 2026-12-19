@@ -1,7 +1,7 @@
 /* app.js — guarda cada registro no coletor ANTES de dizer "guardado" e envia depois (D-955). */
 (function () {
   'use strict';
-  var VERSAO = '1.7.0', LOTE = 100, PRAZO = 30000;
+  var VERSAO = '1.7.1', LOTE = 100, PRAZO = 30000;
   var $ = function (id) { return document.getElementById(id); };
   var db, dados = null, cfg = {}, regs = [], enviando = false, falha = '', mostrar = 30;
   var at = {prod: null, end: null, novo: false, amed: null}, relogio = null, campo = null, aMaoLivre = false, trava = 0, aberto = '';
@@ -167,6 +167,7 @@
     var a = at.amed, ja = (cfg.vistas || {})[q.caixa];
     if (at.prod) { avisar('erro', 'Há um produto do mapa na tela. Guarde ou comece de novo antes de ler a caixa da AMED.'); return; }
     if (ja) { avisar('erro', 'Esta caixa já foi guardada (' + ja + '). Não somou de novo.'); return; }
+    if (q.loteDuvida) { avisar('erro', 'O leitor não mandou o traço do lote (' + q.lote + '). Não somou: leia a caixa de novo.'); return; }
     if (a && a.lidas.indexOf(q.caixa) >= 0) { avisar('erro', 'Esta caixa já foi lida agora. Não somou de novo.'); return; }
     if (a && (a.q.produto !== q.produto || a.q.lote !== q.lote)) { avisar('erro', 'Outro produto ou lote (' + q.lote + '). Guarde a caixa da tela, ou comece de novo.'); return; }
     if (!a) {
@@ -212,7 +213,7 @@
       validade: i ? i[3] : '', endereco: at.end, quantidade: q, unidade: i ? i[4] : '', hora: agora(), ordem: Date.now(), estado: 'espera',
       amed: a.q.produto, fabricacao: a.q.fabricacao, por_caixa: a.q.quantidade, caixas: a.caixas, series: a.lidas.join(' ')};
     cfg.vistas = cfg.vistas || {}; a.lidas.forEach(function (c) { cfg.vistas[c] = r.hora; });   // a mesma caixa não soma duas vezes neste coletor
-    gravar('regs', [r]).then(guardarCfg).then(function () {
+    gravar('regs', [r]).then(function () { return guardarCfg().catch(function () { /* o registro já está no coletor: só perde a lista de caixas vistas */ }); }).then(function () {
       regs.push(r); limpar(); avisar('ok', 'Guardado: ' + Regra.milhar(q) + ' ' + r.unidade + ' do lote ' + r.lote + ' em ' + r.endereco + (i ? '.' : ', aguardando o lote no Listo.')); pintar(); enviar();
     }, function (e) { a.lidas.forEach(function (c) { delete cfg.vistas[c]; }); $('a-salvar').disabled = false; erroGravar(e); });
   }
